@@ -4,6 +4,18 @@ All notable changes to Audiobook Maker are documented in this file.
 
 The project uses semantic versioning for public releases.
 
+## [2.0.1]
+
+- Move through menus with the arrow keys, select with Return and go back with
+  Escape. Search for a voice by typing part of its name.
+- Edit and save preferences with `audiobook --settings`. Use
+  `audiobook --show-settings` to view them.
+- Choose a book before reviewing its details and starting conversion.
+- Read shorter progress messages, errors and reports. Use `--debug` for
+  technical details.
+- Repair a missing project folder without resetting other preferences.
+  Development and release tests use separate settings files.
+
 ## [2.0.0] - 2026-12-09
 
 - Install, upgrade and uninstall with Homebrew on Apple Silicon and Intel Macs.

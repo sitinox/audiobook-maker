@@ -1,8 +1,9 @@
 # Command-line guide
 
-Run `audiobook --help` for the complete option list. Run `audiobook --settings`
-to check the saved project folder and defaults. Command-line overrides only
-affect the current invocation.
+Run `audiobook --help` for the option list. Run `audiobook --settings` to edit
+preferences or `audiobook --show-settings` to view them. Use Up and Down to
+move, Return to select and Escape to go back. Command-line overrides apply to
+one run.
 
 ## Convert without prompts
 
@@ -48,7 +49,7 @@ The feedback switches accept `on` or `off`. For example:
 
 Use `--spoken-prompts on` for prompts to be spoken while working interactively.
 Use `--debug` to include tool diagnostics when investigating errors. Diagnostic
-output can contain local filenames.
+output can include filenames and technical details.
 
 To restore just the verbosity default:
 

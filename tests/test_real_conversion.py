@@ -120,9 +120,9 @@ def test_real_conversion_with_chapters_and_cover(tmp_path, native_voice, kind):
         "quiet", "--debug", *args,
     ]
     run = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                         env={**os.environ, "HOME": str(home)}, timeout=120)
+                         env={**os.environ, "HOME": str(home), "AUDIOBOOK_MAKER_SETTINGS_FILE": str(home / "settings.json")}, timeout=120)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "Run complete." in run.stdout and "Creating" not in run.stdout
+    assert f"{title} is ready." in run.stdout and "Recording the chapters" not in run.stdout
     assert source.exists()
     assert not list(home.rglob("settings.json"))
 
@@ -149,5 +149,5 @@ def test_real_conversion_with_chapters_and_cover(tmp_path, native_voice, kind):
     else:
         assert len(m4b_info["chapters"]) >= 2
     report, = (project / "Reports").glob("*.txt")
-    assert "M4B cover art embedded: yes" in report.read_text(encoding="utf-8")
-    assert "Track processing workers: 2" in report.read_text(encoding="utf-8")
+    assert "The M4B includes a cover image." in report.read_text(encoding="utf-8")
+    assert "Chapters processed at once: 2" in report.read_text(encoding="utf-8")

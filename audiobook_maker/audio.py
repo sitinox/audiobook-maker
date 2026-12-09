@@ -75,7 +75,7 @@ def _create_speech_audio(
             NSURL.fileURLWithPath_(str(aiff_file)),
         )
         if not accepted:
-            raise RuntimeError(f"Speech synthesis could not start for {aiff_file.name}.")
+            raise RuntimeError("The voice could not start reading. Choose a different narration voice and try again.")
 
         run_loop = NSRunLoop.currentRunLoop()
         cancelled = TRACK_CANCEL.get()
@@ -89,7 +89,7 @@ def _create_speech_audio(
             raise
 
     if not aiff_file.exists() or aiff_file.stat().st_size == 0:
-        raise RuntimeError(f"Speech synthesis did not create {aiff_file.name}.")
+        raise RuntimeError("The voice did not produce any audio. Choose a different narration voice and try again.")
 
 
 def format_duration(seconds: float) -> str:
@@ -131,7 +131,7 @@ def get_audio_duration(mp3_path: Path) -> float:
         duration = float(result.stdout.strip())
     except ValueError as error:
         raise RuntimeError(
-            f"Could not read audio duration for {mp3_path.name}: ffprobe returned an invalid value."
+            f"Could not read audio duration for {mp3_path.name}: Check the chapter or convert the book again."
         ) from error
     if not 0 < duration < float("inf"):
         raise RuntimeError(
