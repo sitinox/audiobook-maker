@@ -101,7 +101,8 @@ def test_front_matter_can_revisit_answers(monkeypatch, capsys):
 
 @pytest.mark.parametrize("name", ["r", "q", "b", "list", "2"])
 def test_metadata_free_text_keeps_shortcut_like_values(monkeypatch, name):
-    feed_keys(monkeypatch, [name, Key.ENTER, Key.DOWN, Key.ENTER, name, Key.ENTER])
+    value = terminal.PastedText(name) if name == "r" else name
+    feed_keys(monkeypatch, [value, Key.ENTER, Key.DOWN, Key.ENTER, value, Key.ENTER])
     assert settings.choose_title(Path("Book.txt"), "Suggested title") == name
     assert settings.choose_author(Path("Book.txt"), "Suggested author", []) == name
 

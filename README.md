@@ -21,10 +21,13 @@ If you used the old Audiobook Maker installer, follow the [migration steps].
 
 ## Convert a book
 
-Use **Up** and **Down** to move, **Return** to select and **Escape** to go back.
-Terminal shows the selected item on its own line. In a long list, such as the
-voice list, type part of a name to search. Delete removes the last search
-character.
+Use **Up** and **Down** to move, **Return** to select, **Escape** to go back
+and **r** to repeat the selected item. In long lists such as the voice list,
+type part of a name to search. Delete removes the last search character.
+While you type, **r** is part of the search. Press an arrow key, then **r**
+to repeat the selection. In a text field, type **r** then **Return** to repeat
+the prompt. Paste a standalone lowercase **r** to enter it as text.
+At the reading speed prompt, **r** repeats immediately.
 
 1. Run `audiobook` and select **Choose books**. On the first run, choose a
    project folder, an audio format and what to do with original books.
@@ -46,8 +49,10 @@ put a JPEG or PNG next to the book with the same name, such as
 ## Change settings
 
 Run `audiobook --settings` or select **Settings** from the main menu. Changes
-save as you make them. Use **Reset settings** to restore one preference or
-all preferences. To view settings without editing, run `audiobook --show-settings`.
+save as you make them. When you leave Settings, Audiobook Maker says
+**Settings saved** if you changed anything. Use **Reset settings** to restore
+one preference or all preferences. To view settings, run
+`audiobook --show-settings`.
 
 - **Quiet** gives you essential messages and results.
 - **Standard** adds progress, elapsed time and an estimate of time remaining.

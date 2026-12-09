@@ -78,9 +78,13 @@ def check_voice(voice: str) -> str:
 
 
 def _valid_rate(value: object) -> int:
-    rate = int(value)
+    message = f"Enter a whole number from {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE}."
+    try:
+        rate = int(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(message) from error
     if not MIN_SPEECH_RATE <= rate <= MAX_SPEECH_RATE:
-        raise ValueError(f"Speech rate must be between {MIN_SPEECH_RATE} and {MAX_SPEECH_RATE}.")
+        raise ValueError(message)
     return rate
 
 
@@ -261,15 +265,12 @@ def _choose_setting(key: str, settings: Settings):
     if key == "voice":
         return choose_installed_voice(current)
     if key == "rate":
-        while True:
-            answer = read_text(
-                f"Enter {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE} words per minute, "
-                f"or press Return to keep {current}."
-            )
-            try:
-                return _valid_rate(answer) if answer else current
-            except ValueError:
-                say("Enter a whole number in that range.")
+        answer = read_text(
+            f"Reading speed in words per minute, {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE}. "
+            f"Return keeps {current}.",
+            validate=_valid_rate,
+        )
+        return int(answer) if answer else current
     if key == "output_format":
         choices = OUTPUT_CHOICES
     elif key == "original_action":
@@ -305,11 +306,18 @@ def setting_description(key: str, settings: Settings) -> str:
     return str(value)
 
 
-def reset_settings(settings: Settings, key: str) -> None:
+def reset_settings(settings: Settings, key: str) -> bool:
     defaults = Settings()
-    for name in SETTING_LABELS if key == "all" else (key,):
-        setattr(settings, name, getattr(defaults, name))
-    save_settings(settings)
+    names = SETTING_LABELS if key == "all" else (key,)
+    changed = False
+    for name in names:
+        default = getattr(defaults, name)
+        if getattr(settings, name) != default:
+            setattr(settings, name, default)
+            changed = True
+    if changed:
+        save_settings(settings)
+    return changed
 
 
 def prepare_settings(settings: Settings) -> None:
@@ -338,14 +346,18 @@ def change_settings(settings: Settings) -> None:
     groups = Selection()
     positions = {group: Selection() for group in SETTINGS_GROUPS}
     reset_position = Selection()
+    saved = False
     while True:
         try:
             group = choose("Settings", [(group, group) for group in SETTINGS_GROUPS] +
                            [("reset", "Reset settings")], state=groups)
         except GoBack:
+            if saved:
+                say("Settings saved")
             return
         if group == "reset":
-            _reset_menu(settings, reset_position)
+            if _reset_menu(settings, reset_position):
+                saved = True
             continue
         while True:
             choices = [(key, f"{SETTING_LABELS[key]}. {setting_description(key, settings)}")
@@ -359,22 +371,25 @@ def change_settings(settings: Settings) -> None:
                 if value != getattr(settings, key):
                     setattr(settings, key, value)
                     save_settings(settings)
+                    saved = True
             except GoBack:
                 continue
 
 
-def _reset_menu(settings: Settings, position: Selection[str]) -> None:
+def _reset_menu(settings: Settings, position: Selection[str]) -> bool:
     choices = [("all", "All settings"), *SETTING_LABELS.items()]
+    saved = False
     while True:
         try:
             key = choose("Reset settings", choices, state=position)
         except GoBack:
-            return
+            return saved
         label = "all settings" if key == "all" else SETTING_LABELS[key].lower()
         try:
             if confirm(f"Reset {label}?", yes="Reset", no="Keep current settings"):
-                reset_settings(settings, key)
-                say("Settings reset.")
+                if reset_settings(settings, key):
+                    say("Settings reset.")
+                    saved = True
         except GoBack:
             continue
 

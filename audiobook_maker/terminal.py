@@ -9,10 +9,14 @@ import tty
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Generic, Optional, TypeVar
+from typing import Callable, Generic, Optional, TypeVar
 
 from .common import say
 from .notifications import PROMPT_OVERRIDE, PROMPT_SETTINGS, Speech
+
+
+class PastedText(str):
+    pass
 
 
 class GoBack(Exception):
@@ -68,7 +72,8 @@ def _read_key(fd: int):
                 if not part:
                     raise EOFError
                 paste.extend(part)
-            return "".join(c if c.isprintable() else " " for c in paste[:-6].decode("utf-8", "replace"))
+            text = paste[:-6].decode("utf-8", "replace")
+            return PastedText("".join(c if c.isprintable() else " " for c in text))
         return _ESCAPE_KEYS.get(bytes(sequence), Key.UNKNOWN)
     if first in (b"\r", b"\n"):
         return Key.ENTER
@@ -110,6 +115,9 @@ def announce(text: str, speech: Speech, title: str = "") -> None:
         speech.start(f"{title}. {text}" if title else text)
 
 
+NO_MATCHES = "No matches. Press Delete to change your search."
+
+
 T = TypeVar("T")
 
 
@@ -149,14 +157,21 @@ def choose(
             state.value, label = visible[index]
             announce(label, speech, title)
         else:
-            announce("No matches. Press Delete to change your search.", speech, title)
+            announce(NO_MATCHES, speech, title)
+        typing_search = False
         while True:
             key = read()
             if key is Key.ESCAPE:
                 raise GoBack
             if key is Key.ENTER and visible:
                 return visible[index][0]
-            if visible and key in (Key.UP, Key.DOWN, Key.HOME, Key.END):
+            if type(key) is str and key == "r" and not typing_search:
+                announce(visible[index][1] if visible else NO_MATCHES, speech)
+                continue
+            if key in (Key.UP, Key.DOWN, Key.HOME, Key.END):
+                typing_search = False
+                if not visible:
+                    continue
                 next_index = {
                     Key.UP: max(0, index - 1), Key.DOWN: min(len(visible) - 1, index + 1),
                     Key.HOME: 0, Key.END: len(visible) - 1,
@@ -173,6 +188,7 @@ def choose(
                     state.query = ""
                 else:
                     state.query += key
+                typing_search = bool(state.query)
                 visible = matches()
                 index = next((i for i, item in enumerate(visible) if item[0] == state.value), 0)
                 if visible:
@@ -181,21 +197,48 @@ def choose(
                         announce(label, speech)
                     state.value = value
                 elif previous:
-                    announce("No matches. Press Delete to change your search.", speech)
+                    announce(NO_MATCHES, speech)
 
 
-def read_text(prompt: str) -> str:
+def read_text(prompt: str, *, validate: Optional[Callable[[str], object]] = None) -> str:
     with terminal_keys() as read, Speech() as speech:
         announce(prompt, speech)
         text = ""
         cursor = 0
+        # A typed standalone r followed by Return repeats a text prompt.
+        # Pasted text and r within names and paths remain literal.
+        repeat_on_return = False
+
+        def repeat() -> None:
+            print(flush=True)
+            announce(prompt, speech)
+
         try:
             while True:
                 key = read()
                 if key is Key.ESCAPE:
                     raise GoBack
+                if validate is not None and type(key) is str and key == "r":
+                    repeat()
+                    print(text, end="", flush=True)
+                    cursor = len(text)
+                    continue
                 if key is Key.ENTER:
-                    return text.strip()
+                    answer = text.strip()
+                    if repeat_on_return and text == "r":
+                        repeat()
+                    elif answer and validate is not None:
+                        try:
+                            validate(answer)
+                        except ValueError as error:
+                            print(flush=True)
+                            announce(str(error), speech)
+                        else:
+                            return answer
+                    else:
+                        return answer
+                    text, cursor, repeat_on_return = "", 0, False
+                    continue
                 if key is Key.LEFT:
                     cursor = max(0, cursor - 1)
                 elif key is Key.RIGHT:
@@ -205,13 +248,14 @@ def read_text(prompt: str) -> str:
                 elif key is Key.END:
                     cursor = len(text)
                 elif key is Key.CLEAR:
-                    text, cursor = "", 0
+                    text, cursor, repeat_on_return = "", 0, False
                 elif key is Key.BACKSPACE and cursor:
                     text = text[:cursor - 1] + text[cursor:]
                     cursor -= 1
                 elif key is Key.DELETE and cursor < len(text):
                     text = text[:cursor] + text[cursor + 1:]
                 elif isinstance(key, str):
+                    repeat_on_return = not text and type(key) is str and key == "r"
                     speech.stop()
                     if cursor == len(text):
                         text += key

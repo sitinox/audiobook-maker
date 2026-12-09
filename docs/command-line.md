@@ -2,8 +2,11 @@
 
 Run `audiobook --help` for the option list. Run `audiobook --settings` to edit
 preferences or `audiobook --show-settings` to view them. Use Up and Down to
-move, Return to select and Escape to go back. Command-line overrides apply to
-one run.
+move, Return to select, Escape to go back and `r` to repeat. In text fields,
+type `r` then press Return to repeat the prompt. At the reading speed prompt,
+`r` repeats immediately. While typing a search, press an arrow key before
+using `r` to repeat the selection. Command-line
+overrides apply to one run.
 
 ## Convert without prompts
 

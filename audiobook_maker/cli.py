@@ -45,28 +45,32 @@ from .settings import (
 )
 from .terminal import GoBack, Selection, choose
 
-NAVIGATION = "Use Up and Down to move, Return to select, and Escape to go back."
+NAVIGATION = "Use Up and Down to move, Return to select, Escape to go back, and r to repeat."
+REPEAT_HELP = (
+    "While typing a search, r is part of the query. Use an arrow key, then r to repeat. "
+    "In text fields, press r then Return. At the reading speed prompt, r repeats immediately."
+)
 
 
 def speech_rate(value: str) -> int:
+    message = f"Use a whole number from {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE} for --rate."
     try:
         rate = int(value)
     except ValueError as error:
-        raise argparse.ArgumentTypeError("Speech rate must be a whole number.") from error
+        raise argparse.ArgumentTypeError(message) from error
     if not MIN_SPEECH_RATE <= rate <= MAX_SPEECH_RATE:
-        raise argparse.ArgumentTypeError(
-            f"Speech rate must be between {MIN_SPEECH_RATE} and {MAX_SPEECH_RATE}."
-        )
+        raise argparse.ArgumentTypeError(message)
     return rate
 
 
 def job_count(value: str) -> int:
+    message = "Use a whole number of at least 1 for --jobs."
     try:
         jobs = int(value)
     except ValueError as error:
-        raise argparse.ArgumentTypeError("Enter a whole number for --jobs.") from error
+        raise argparse.ArgumentTypeError(message) from error
     if jobs < 1:
-        raise argparse.ArgumentTypeError("Use at least one job.")
+        raise argparse.ArgumentTypeError(message)
     return jobs
 
 
@@ -75,7 +79,7 @@ def parse_args() -> argparse.Namespace:
         prog="audiobook",
         description="Turn PDF, EPUB, DOCX and TXT books into MP3 or M4B audiobooks using a voice on your Mac.",
         epilog="Run audiobook to choose a book, or audiobook --settings to change your preferences. "
-        + NAVIGATION,
+        + f"{NAVIGATION} {REPEAT_HELP}",
     )
     source_group = parser.add_mutually_exclusive_group()
     source_group.add_argument(
@@ -128,7 +132,7 @@ def parse_args() -> argparse.Namespace:
         "--rate",
         type=speech_rate,
         metavar="WPM",
-        help=f"Set the reading speed for this run, from {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE} words per minute.",
+        help=f"Reading speed in words per minute, {MIN_SPEECH_RATE} to {MAX_SPEECH_RATE}.",
     )
     parser.add_argument(
         "--bitrate",
