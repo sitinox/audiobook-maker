@@ -573,24 +573,12 @@ def _convert_tracks(
     worker_count = _conversion_worker_count(jobs, len(tracks))
     if settings.verbosity != "quiet":
         say("Recording the chapters. Press Control-C to cancel.")
-    prepare_speech_voice(settings.voice)
-
     indexed_tracks = list(enumerate(tracks))
     if worker_count > 1:
         indexed_tracks.sort(key=lambda item: (-item[1].word_total, item[0]))
 
     with Speech() as speech:
         progress = TrackProgress(tracks, force, settings, speech)
-        if worker_count == 1:
-            results = []
-            for track in tracks:
-                results.append(_convert_prepared_track(
-                    track, book=book, settings=settings, force=force, temp_dir=temp_dir,
-                    total_tracks=len(tracks),
-                ))
-                progress.completed(track)
-            return results
-
         with ThreadPoolExecutor(
             max_workers=worker_count,
             thread_name_prefix="audiobook-track",
@@ -599,6 +587,8 @@ def _convert_tracks(
             futures = {}
             results_by_index = {}
             try:
+                # Keep the native speech bridge off the main thread where Python delivers Control-C.
+                executor.submit(prepare_speech_voice, settings.voice).result()
                 for index, track in indexed_tracks:
                     context = copy_context()
                     context.run(TRACK_CANCEL.set, cancelled)

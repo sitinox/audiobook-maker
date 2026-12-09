@@ -38,6 +38,10 @@ def _create_speech_audio(
     settings: Settings,
     text: Optional[str] = None,
 ) -> None:
+    cancelled = TRACK_CANCEL.get()
+    if cancelled is not None and cancelled.is_set():
+        raise InterruptedError("Cancelled.")
+
     identifier = _speech_voice_identifier(settings.voice)
 
     if (
@@ -78,11 +82,10 @@ def _create_speech_audio(
             raise RuntimeError("The voice could not start reading. Choose a different narration voice and try again.")
 
         run_loop = NSRunLoop.currentRunLoop()
-        cancelled = TRACK_CANCEL.get()
         try:
             while synthesizer.isSpeaking():
                 if cancelled is not None and cancelled.is_set():
-                    raise InterruptedError("Track conversion cancelled.")
+                    raise InterruptedError("Cancelled.")
                 run_loop.runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.01))
         except BaseException:
             synthesizer.stopSpeaking()
