@@ -1,5 +1,7 @@
 import argparse
 import fcntl
+import os
+import subprocess
 import sys
 import traceback
 from dataclasses import replace
@@ -13,6 +15,7 @@ from .common import (
     DEBUG,
     MAX_SPEECH_RATE,
     MIN_SPEECH_RATE,
+    SETTINGS_PATH,
     SUPPORTED_EXTENSIONS,
     VERSION,
     BeautifulSoup,
@@ -35,6 +38,7 @@ from .settings import (
     check_voice,
     choose_book_original_action,
     choose_run_original_action,
+    forget_settings,
     friendly_path,
     get_installed_voices,
     load_settings,
@@ -42,6 +46,17 @@ from .settings import (
     reset_settings,
     save_settings,
     setting_description,
+    settings_files,
+)
+from .system import (
+    PIPER_SUGGESTED_VOICE,
+    check_speech_engine,
+    install_hint,
+    list_voices,
+    piper_download_command,
+    piper_installed,
+    piper_voices_dir,
+    speech_engine_name,
 )
 from .terminal import GoBack, Selection, choose
 
@@ -77,7 +92,7 @@ def job_count(value: str) -> int:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="audiobook",
-        description="Turn PDF, EPUB, DOCX and TXT books into MP3 or M4B audiobooks using a voice on your Mac.",
+        description="Turn PDF, EPUB, DOCX and TXT books into MP3 or M4B audiobooks using a voice on your computer.",
         epilog="Run audiobook to choose a book, or audiobook --settings to change your preferences. "
         + f"{NAVIGATION} {REPEAT_HELP}",
     )
@@ -127,7 +142,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--force", action="store_true", help="Remake existing MP3 chapters."
     )
-    parser.add_argument("--voice", help="Use this macOS voice for this run.")
+    parser.add_argument(
+        "--voice",
+        help=f"Use this {speech_engine_name()} voice for this run. See --voices for the installed voices.",
+    )
     parser.add_argument(
         "--rate",
         type=speech_rate,
@@ -166,6 +184,16 @@ def parse_args() -> argparse.Namespace:
         "--reset-setting", metavar="NAME",
         choices=["all", *(key.replace("_", "-") for key in SETTING_LABELS)],
         help="Restore the default for a saved setting, or use all to reset every setting, then exit.",
+    )
+    modes.add_argument(
+        "--forget-settings", action="store_true",
+        help="Delete saved settings, keeping books, audiobooks and reports, then exit.",
+    )
+    modes.add_argument("--voices", action="store_true", help="List the installed voices, then exit.")
+    modes.add_argument(
+        "--download-voice", nargs="*", metavar="VOICE",
+        help="Download Piper voices, such as en_US-lessac-medium, then exit. "
+             "Give no name to list every voice you can download.",
     )
     modes.add_argument("--settings", action="store_true", help="Open settings for editing.")
     modes.add_argument("--show-settings", action="store_true", help="Display settings and exit.")
@@ -324,6 +352,10 @@ def main() -> int:
     except (KeyboardInterrupt, EOFError):
         say("Cancelled.")
         return 130
+    except BrokenPipeError:
+        # Output was piped to a command that stopped reading, such as head.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
     except (RuntimeError, OSError) as error:
         print(error_message(error), file=sys.stderr, flush=True)
         if DEBUG.get():
@@ -344,7 +376,44 @@ def error_message(error: Exception) -> str:
         return "Audiobook Maker could not read or save a file. Check the folder and available disk space."
     if isinstance(error, (RuntimeError, ValueError)):
         return str(error)
-    return "This book could not be read. Check that it opens on your Mac, or try another copy."
+    return "This book could not be read. Check that it opens on this computer, or try another copy."
+
+
+def _download_voices(names: list[str]) -> int:
+    if not piper_installed():
+        say(f"Piper is not installed. {install_hint('piper')}")
+        return 1
+    if not names:
+        say("Piper voices you can download. Listen to samples at "
+            "https://rhasspy.github.io/piper-samples/ and check each voice's licence there.")
+    else:
+        say(f"Downloading to {piper_voices_dir()}.")
+        piper_voices_dir().mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(piper_download_command(names))
+    if result.returncode != 0:
+        say("The download did not finish. Check the voice name and your internet connection. "
+            f"For example: audiobook --download-voice {PIPER_SUGGESTED_VOICE}")
+        return 1
+    if names:
+        say("Done. Run audiobook --voices to see your Piper voices.")
+    return 0
+
+
+def _forget_settings(args: argparse.Namespace) -> int:
+    found = settings_files()
+    if not found:
+        say("There are no saved settings to delete.")
+        return 0
+    if not getattr(args, "non_interactive", False):
+        say(f"Saved settings: {SETTINGS_PATH}")
+        say("Books, finished audiobooks, chapter text and reports are not affected.")
+        answer = input("Type delete to remove your saved settings, or press Return to keep them. ")
+        if answer.strip().casefold() != "delete":
+            say("Settings kept.")
+            return 0
+    removed = forget_settings()
+    say(f"Deleted {len(removed)} settings {'file' if len(removed) == 1 else 'files'}.")
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -359,6 +428,19 @@ def _run(args: argparse.Namespace) -> int:
     if getattr(args, "migrate_from_v1", False):
         migrate_legacy_installation()
         return 0
+
+    if getattr(args, "voices", False):
+        check_speech_engine()
+        say(f"{speech_engine_name()} voices. Use the first column with --voice.")
+        for identifier, label in list_voices():
+            say(identifier if identifier == label else f"{identifier}  {label}")
+        return 0
+
+    if getattr(args, "download_voice", None) is not None:
+        return _download_voices(args.download_voice)
+
+    if getattr(args, "forget_settings", False):
+        return _forget_settings(args)
 
     if getattr(args, "show_settings", False):
         show_settings(_apply_cli_settings(load_settings(read_only=True), args))
@@ -423,7 +505,7 @@ def _run_project(
     for folder in paths.required_directories():
         folder.mkdir(parents=True, exist_ok=True)
 
-    check_tool("say")
+    check_speech_engine()
     check_tool("ffmpeg")
     check_tool("ffprobe")
 

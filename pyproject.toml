@@ -11,7 +11,7 @@ name = "audiobook-maker"
 
 dynamic = ["version"]
 
-description = "An accessible macOS command-line tool for converting PDF, TXT, DOCX, and EPUB books into MP3 and M4B audiobooks."
+description = "An accessible macOS and Linux tool, with a web interface, for converting PDF, TXT, DOCX, and EPUB books into MP3 and M4B audiobooks."
 
 readme = "README.md"
 license = "MIT"
@@ -20,12 +20,15 @@ license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
 requires-python = ">=3.9"
 classifiers = [
     "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
 ]
 
 dependencies = [
 
     "beautifulsoup4>=4.12",
+
+    "markdown-it-py>=3.0",
 
     "pyobjc-framework-Cocoa>=10.3.2; platform_system == 'Darwin'",
 
@@ -42,10 +45,16 @@ Changelog = "https://github.com/sitinox/audiobook-maker/blob/main/CHANGELOG.md"
 [project.scripts]
 
 audiobook = "audiobook_maker.cli:main"
+audiobook-web = "audiobook_maker.web:main"
 
 [tool.setuptools]
 
-packages = ["audiobook_maker"]
+packages = ["audiobook_maker", "audiobook_maker.docs", "audiobook_maker.web_static"]
+
+[tool.setuptools.package-dir]
+
+# The user guides live in docs/ and install as audiobook_maker/docs.
+"audiobook_maker.docs" = "docs"
 
 [tool.setuptools.dynamic]
 
@@ -54,9 +63,19 @@ version = {attr = "audiobook_maker.__version__"}
 [tool.setuptools.package-data]
 
 audiobook_maker = ["CHANGELOG.md"]
+"audiobook_maker.web_static" = ["*.css", "*.html", "*.js"]
+"audiobook_maker.docs" = ["command-line.md", "migration.md", "web-interface.md"]
 
 
 [project.optional-dependencies]
+
+# Piper neural voices for Linux. Piper is GPL-3.0-or-later and runs as a
+# separate process; voices are downloaded with audiobook --download-voice.
+piper = [
+
+    "piper-tts>=1.3",
+
+]
 
 dev = [
 

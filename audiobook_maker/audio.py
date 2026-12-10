@@ -13,6 +13,13 @@ except ImportError:
 
 from .common import SAMPLE_RATE, TRACK_CANCEL, Settings, run_command
 from .id3 import write_tags
+from .system import (
+    narrator_label,
+    piper_command,
+    piper_length_scale,
+    piper_model_path,
+    speech_engine,
+)
 
 
 @lru_cache(maxsize=None)
@@ -41,6 +48,52 @@ def _create_speech_audio(
     cancelled = TRACK_CANCEL.get()
     if cancelled is not None and cancelled.is_set():
         raise InterruptedError("Cancelled.")
+
+    engine = speech_engine()
+    if engine == "piper":
+        model = piper_model_path(settings.voice)
+        if not model.is_file():
+            raise RuntimeError(f'The Piper voice "{settings.voice}" is not installed.')
+        run_command(
+            [
+                *piper_command(),
+                "-m",
+                str(model),
+                "-i",
+                str(text_file),
+                "-f",
+                str(aiff_file),
+                "--length-scale",
+                f"{piper_length_scale(settings.rate):.3f}",
+            ],
+            f"Creating speech audio: {aiff_file.name}",
+        )
+        if not aiff_file.exists() or aiff_file.stat().st_size == 0:
+            raise RuntimeError(
+                "The voice did not produce any audio. Choose a different narration voice and try again."
+            )
+        return
+
+    if engine == "espeak":
+        run_command(
+            [
+                "espeak-ng",
+                "-v",
+                settings.voice,
+                "-s",
+                str(settings.rate),
+                "-f",
+                str(text_file),
+                "-w",
+                str(aiff_file),
+            ],
+            f"Creating speech audio: {aiff_file.name}",
+        )
+        if not aiff_file.exists() or aiff_file.stat().st_size == 0:
+            raise RuntimeError(
+                "The voice did not produce any audio. Choose a different narration voice and try again."
+            )
+        return
 
     identifier = _speech_voice_identifier(settings.voice)
 
@@ -150,7 +203,9 @@ def create_audio_from_text(
     settings: Settings,
     text: Optional[str] = None,
 ) -> None:
-    aiff_file = temp_dir / (mp3_file.stem + ".aiff")
+    # Piper and eSpeak NG write WAV; macOS speech writes AIFF.
+    suffix = ".aiff" if speech_engine() == "macos" else ".wav"
+    aiff_file = temp_dir / (mp3_file.stem + suffix)
     _create_speech_audio(text_file, aiff_file, settings, text)
     _encode_mp3_with_ffmpeg(aiff_file, mp3_file, settings)
     aiff_file.unlink(missing_ok=True)
@@ -203,7 +258,7 @@ def tag_mp3(
             b"TDRC": str(datetime.now().year),
         },
         {
-            "Narrator": f"macOS {settings.voice}",
+            "Narrator": narrator_label(settings.voice),
             "Audio Encoding": f"MP3, {SAMPLE_RATE / 1000:.1f} kHz, {settings.bitrate} kbps",
         },
         cover_art,

@@ -1,4 +1,4 @@
-"""Exercise the installed macOS speech engine and inspect the actual audio with ffprobe."""
+"""Exercise the detected speech engine and inspect the actual audio with ffprobe."""
 
 import json
 import os
@@ -11,6 +11,7 @@ import pytest
 
 from audiobook_maker.common import docx
 from audiobook_maker.settings import get_installed_voices
+from audiobook_maker.system import default_voice, narrator_label, speech_engine
 
 
 def make_epub(path, cover, *, epub3):
@@ -61,11 +62,19 @@ def make_epub(path, cover, *, epub3):
                          nav if epub3 else ncx)
 
 
+
 @pytest.fixture(scope="module")
 def native_voice():
-    if sys.platform != "darwin" or not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe", "say")):
-        pytest.skip("Real conversion requires macOS speech, FFmpeg and FFprobe.")
-    return next(voice for voice in get_installed_voices() if voice.startswith("Samantha"))
+    if not all(shutil.which(tool) for tool in ("ffmpeg", "ffprobe")):
+        pytest.skip("Real conversion requires FFmpeg and FFprobe.")
+    engine = speech_engine()
+    if engine == "macos" and sys.platform == "darwin" and shutil.which("say"):
+        return next(voice for voice in get_installed_voices() if voice.startswith("Samantha"))
+    if engine == "piper":
+        return default_voice()  # Linux with Piper and at least one voice
+    if engine == "espeak" and shutil.which("espeak-ng"):
+        return "en-us"  # Linux: eSpeak NG
+    pytest.skip("Real conversion requires macOS speech, Piper or eSpeak NG.")
 
 
 def probe(path):
@@ -135,7 +144,7 @@ def test_real_conversion_with_chapters_and_cover(tmp_path, native_voice, kind):
     assert mp3_info["format"]["tags"]["artist"] == author
     assert mp3_info["format"]["tags"]["genre"] == "Audiobook"
     tags = mp3_info["format"]["tags"]
-    assert (tags.get("comment-Narrator-eng") or tags.get("Narrator")) == f"macOS {native_voice}"
+    assert (tags.get("comment-Narrator-eng") or tags.get("Narrator")) == narrator_label(native_voice)
     encoding = tags.get("comment-Audio Encoding-eng") or tags.get("Audio Encoding")
     assert encoding == "MP3, 44.1 kHz, 192 kbps"
     assert m4b_info["format"]["tags"]["title"] == title

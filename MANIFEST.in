@@ -8,9 +8,12 @@ include CHANGELOG.md
 
 include make_audiobooks.py
 
+include docs/command-line.md docs/migration.md docs/web-interface.md
+
+recursive-include audiobook_maker/web_static *
+
 recursive-include tests *.py
 
 global-exclude __pycache__
 
 global-exclude *.py[cod]
-
